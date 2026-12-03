@@ -19,6 +19,7 @@ router.delete("/:id", c.deleteInvoice);
 router.get("/:id/pdf", c.invoicePdf);
 router.post("/:id/send", c.sendInvoice);
 router.post("/:id/mark-sent", c.markSent);
+router.post("/:id/whatsapp", c.shareWhatsApp);
 router.post("/:id/payment-link", c.paymentLink);
 router.post("/:id/cancel", c.cancelInvoice);
 router.post("/:id/payments", c.recordPayment);
