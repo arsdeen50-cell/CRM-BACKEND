@@ -4,7 +4,7 @@ import { renderInvoicePdf } from "./invoicePdf.js";
 import { createPaymentLink, razorpayConfigured } from "./razorpay.js";
 import { sendEmail, textToHtml } from "./mailer.js";
 import { appUrl, randomToken, companyName, monthRange, localDayKey } from "./config.js";
-import { isRealEmail } from "./phone.js";
+import { isRealEmail, isRealPhone } from "./phone.js";
 
 const DAY = 86400000;
 const money = (n, cur = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(Number(n) || 0);
@@ -38,6 +38,7 @@ export const createInvoiceFromProposal = async (proposal, by) => {
     billingName: client?.brandName || proposal.clientName,
     billingAddress: client?.billingAddress || "",
     billingEmail: isRealEmail(client?.email) ? client.email : "",
+    billingPhone: isRealPhone(client?.phone) ? client.phone : "",
     clientGstin: client?.gstin || "",
     leadId: proposal.leadId?._id || proposal.leadId,
     proposalId: proposal._id,
@@ -66,6 +67,7 @@ export const createRetainerInvoice = async (retainer, period, by = "System") => 
     billingName: client?.brandName || retainer.clientName,
     billingAddress: client?.billingAddress || "",
     billingEmail: isRealEmail(client?.email) ? client.email : "",
+    billingPhone: isRealPhone(client?.phone) ? client.phone : "",
     clientGstin: client?.gstin || "",
     leadId: retainer.leadId,
     projectId: retainer.projectId,

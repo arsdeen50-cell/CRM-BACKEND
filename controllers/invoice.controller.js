@@ -8,9 +8,9 @@ import { logAudit, diffFields } from "../utils/audit.js";
 import { renderInvoicePdf } from "../utils/invoicePdf.js";
 import { createInvoiceFromProposal, createRetainerInvoice, sendInvoiceEmail, ensurePaymentLink, ensurePublicToken, invoiceLink, DEFAULT_INVOICE_TERMS } from "../utils/invoiceService.js";
 import { localMonthKey, monthRange } from "../utils/config.js";
-import { isRealEmail } from "../utils/phone.js";
+import { isRealEmail, isRealPhone, digitsOnly } from "../utils/phone.js";
 
-const EDITABLE = ["clientId", "clientName", "billingName", "billingAddress", "billingEmail", "clientGstin", "placeOfSupply", "interState", "leadId", "projectId", "items", "discount", "taxPercent", "currency", "issueDate", "dueDate", "notes", "terms", "remindersEnabled", "period"];
+const EDITABLE = ["clientId", "clientName", "billingName", "billingAddress", "billingEmail", "billingPhone", "clientGstin", "placeOfSupply", "interState", "leadId", "projectId", "items", "discount", "taxPercent", "currency", "issueDate", "dueDate", "notes", "terms", "remindersEnabled", "period"];
 const pick = (b = {}) => Object.fromEntries(Object.entries(b).filter(([k]) => EDITABLE.includes(k)));
 const fail = (res, err, code = 500) => res.status(err.status || code).json({ success: false, message: err.message || "Server error" });
 const find = (id) => (mongoose.Types.ObjectId.isValid(id) ? Invoice.findById(id) : null);
@@ -31,7 +31,11 @@ export const getInvoices = async (req, res) => {
       paidThisMonth: all.flatMap((i) => i.payments || []).filter((p) => new Date(p.paidAt) >= start && new Date(p.paidAt) < end).reduce((s, p) => s + p.amount, 0),
       drafts: all.filter((i) => i.status === "Draft").length,
     };
-    res.json({ success: true, invoices, summary, statuses: INVOICE_STATUSES });
+    // Older invoices have no WhatsApp number saved: offer the client's phone instead.
+    const needPhone = [...new Set(invoices.filter((i) => !i.billingPhone && i.clientId).map((i) => String(i.clientId)))];
+    const phones = needPhone.length ? Object.fromEntries((await LeadClient.find({ _id: { $in: needPhone } }).select("phone").lean()).filter((c) => isRealPhone(c.phone)).map((c) => [String(c._id), c.phone])) : {};
+    const list = invoices.map((i) => ({ ...i.toJSON(), clientPhone: i.billingPhone || phones[String(i.clientId)] || "" }));
+    res.json({ success: true, invoices: list, summary, statuses: INVOICE_STATUSES });
   } catch (err) {
     fail(res, err);
   }
@@ -54,6 +58,7 @@ export const createInvoice = async (req, res) => {
         data.billingAddress ||= client.billingAddress || "";
         data.clientGstin ||= client.gstin || "";
         if (!data.billingEmail && isRealEmail(client.email)) data.billingEmail = client.email;
+        if (!data.billingPhone && isRealPhone(client.phone)) data.billingPhone = client.phone;
       }
     }
     if (!data.items?.length || data.items.some((i) => !i.service)) return res.status(400).json({ success: false, message: "Add at least one line with a description" });
@@ -169,6 +174,27 @@ export const markSent = async (req, res) => {
   await ensurePublicToken(inv);
   audit(req, inv, "status", "Marked as sent");
   res.json({ success: true, invoice: inv, publicUrl: invoiceLink(inv) });
+};
+
+// POST /invoice/:id/whatsapp { phone } - share on WhatsApp (click-to-chat from the browser).
+// Marks a draft as sent, makes sure the public link exists and remembers the number.
+export const shareWhatsApp = async (req, res) => {
+  try {
+    const inv = await find(req.params.id);
+    if (!inv) return res.status(404).json({ success: false, message: "Invoice not found" });
+    if (inv.status === "Cancelled") return res.status(400).json({ success: false, message: "Cancelled invoices can't be sent" });
+    const phone = String(req.body?.phone || inv.billingPhone || "").trim();
+    if (digitsOnly(phone).length < 10) return res.status(400).json({ success: false, message: "Enter the client's WhatsApp number" });
+    inv.billingPhone = phone;
+    if (inv.status === "Draft") inv.status = "Sent";
+    inv.sentAt ||= new Date();
+    await ensurePublicToken(inv);
+    await inv.save();
+    audit(req, inv, "status", `Shared on WhatsApp with ${phone}`);
+    res.json({ success: true, invoice: inv, publicUrl: invoiceLink(inv), payUrl: inv.balance > 0 ? inv.razorpay?.shortUrl || "" : "" });
+  } catch (err) {
+    fail(res, err);
+  }
 };
 
 export const paymentLink = async (req, res) => {

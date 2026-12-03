@@ -34,6 +34,7 @@ const invoiceSchema = new mongoose.Schema(
     billingName: { type: String, default: "" },
     billingAddress: { type: String, default: "" },
     billingEmail: { type: String, default: "" },
+    billingPhone: { type: String, default: "" }, // WhatsApp number for sharing the invoice
     clientGstin: { type: String, default: "" },
     placeOfSupply: { type: String, default: "Maharashtra" },
     interState: { type: Boolean, default: false }, // true -> IGST, false -> CGST + SGST
