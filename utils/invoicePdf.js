@@ -1,5 +1,6 @@
 import fs from "fs";
 import { company, money as moneyFmt, date, renderPdf } from "./proposalPdf.js";
+import { upiPayLink } from "./upi.js";
 
 // Invoice PDF laid out like the agency's Canva invoice: logo + INVOICE, a boxed
 // details row, Bill To / Ship To, Sr No / Description / HSN/SAC / Amount, total in
@@ -84,12 +85,6 @@ const periodLabel = (p) => {
   return new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 };
 
-const upiLink = ({ upi, payee, amount, note }) => {
-  const q = new URLSearchParams({ pa: upi, pn: payee || "", cu: "INR" });
-  if (amount > 0) q.set("am", (Math.round(amount * 100) / 100).toFixed(2));
-  if (note) q.set("tn", note);
-  return `upi://pay?${q.toString()}`;
-};
 
 // Table layouts. The outer table draws the page box; inner tables only draw the
 // lines between their own columns/rows so nothing doubles up.
@@ -326,7 +321,7 @@ export const buildInvoiceDoc = (inv, client = {}) => {
           ? [
               {
                 columns: [
-                  ...(showQr ? [{ width: 95, qr: upiLink({ upi, payee: env.COMPANY_BANK_HOLDER || c.name, amount: due, note: inv.invoiceNo }), fit: 95 }] : []),
+                  ...(showQr ? [{ width: 95, qr: upiPayLink({ upi, payee: env.COMPANY_BANK_HOLDER || c.name, amount: due, note: inv.invoiceNo }), fit: 95 }] : []),
                   {
                     width: "*",
                     stack: [
