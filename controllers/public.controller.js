@@ -21,6 +21,7 @@ import { logAudit } from "../utils/audit.js";
 import { sendEmail, esc } from "../utils/mailer.js";
 import { digitsOnly, isRealEmail } from "../utils/phone.js";
 import { escapeRegex } from "../utils/access.js";
+import { invoiceUpiLink, qrSvg } from "../utils/upi.js";
 
 const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 const clientIp = (req) => (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.ip || "";
@@ -341,7 +342,8 @@ export const publicInvoiceView = (inv) => ({
   isOverdue: inv.isOverdue,
   payUrl: inv.balance > 0 && inv.status !== "Cancelled" ? inv.razorpay?.shortUrl || "" : "",
   company: company(),
-  bank: { name: process.env.COMPANY_BANK_NAME || "", account: process.env.COMPANY_BANK_ACCOUNT || "", ifsc: process.env.COMPANY_BANK_IFSC || "", upi: process.env.COMPANY_UPI_ID || "" },
+  bank: { holder: process.env.COMPANY_BANK_HOLDER || "", name: process.env.COMPANY_BANK_NAME || "", branch: process.env.COMPANY_BANK_BRANCH || "", account: process.env.COMPANY_BANK_ACCOUNT || "", ifsc: process.env.COMPANY_BANK_IFSC || "", upi: process.env.COMPANY_UPI_ID || "" },
+  upiUrl: invoiceUpiLink(inv, company().name),
 });
 
 export const viewPublicInvoice = async (req, res) => {
@@ -357,6 +359,16 @@ export const viewPublicInvoice = async (req, res) => {
     console.error("Payment link failed:", err.message);
   }
   res.json({ success: true, invoice: publicInvoiceView(inv) });
+};
+
+// GET /public/invoice/:token/upi-qr.svg - QR for paying the balance by UPI
+export const publicInvoiceUpiQr = async (req, res) => {
+  const inv = await invoiceByToken(req.params.token);
+  const link = inv ? invoiceUpiLink(inv, company().name) : "";
+  if (!link) return res.status(404).json({ success: false, message: "Nothing to pay by UPI" });
+  res.setHeader("Content-Type", "image/svg+xml");
+  res.setHeader("Cache-Control", "no-store");
+  res.send(qrSvg(link));
 };
 
 export const publicInvoicePdf = async (req, res) => {

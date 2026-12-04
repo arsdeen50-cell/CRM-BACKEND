@@ -185,12 +185,14 @@ export const shareWhatsApp = async (req, res) => {
     if (inv.status === "Cancelled") return res.status(400).json({ success: false, message: "Cancelled invoices can't be sent" });
     const phone = String(req.body?.phone || inv.billingPhone || "").trim();
     if (digitsOnly(phone).length < 10) return res.status(400).json({ success: false, message: "Enter the client's WhatsApp number" });
+    const reminder = !!req.body?.reminder;
     inv.billingPhone = phone;
     if (inv.status === "Draft") inv.status = "Sent";
     inv.sentAt ||= new Date();
+    if (reminder) inv.reminders.push({ kind: "whatsapp", sentAt: new Date() });
     await ensurePublicToken(inv);
     await inv.save();
-    audit(req, inv, "status", `Shared on WhatsApp with ${phone}`);
+    audit(req, inv, "status", reminder ? `WhatsApp payment reminder to ${phone}` : `Shared on WhatsApp with ${phone}`);
     res.json({ success: true, invoice: inv, publicUrl: invoiceLink(inv), payUrl: inv.balance > 0 ? inv.razorpay?.shortUrl || "" : "" });
   } catch (err) {
     fail(res, err);

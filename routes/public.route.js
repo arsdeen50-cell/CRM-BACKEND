@@ -29,5 +29,6 @@ router.get("/invoice/:token", normal, pub.viewPublicInvoice);
 
 router.get("/campaign/:token", normal, viewPublicCampaign);
 router.get("/invoice/:token/pdf", normal, pub.publicInvoicePdf);
+router.get("/invoice/:token/upi-qr.svg", normal, pub.publicInvoiceUpiQr);
 
 export default router;
