@@ -26,7 +26,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
      type: String,
-      enum: ["admin", "employee"],
+      enum: ["admin", "manager", "employee"], // manager = salon Admin (SALON_MODE copies)
       default: "employee",
     },
      designation: {

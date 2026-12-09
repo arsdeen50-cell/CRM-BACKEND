@@ -35,6 +35,7 @@ import teamRoute from "./routes/team.route.js";
 import hrRoute from "./routes/hr.route.js";
 import dashboardRoute from "./routes/dashboard.route.js";
 import demoRoute from "./routes/demo.route.js";
+import salonRoute from "./routes/salon.route.js";
 import notificationRoute from "./routes/notification.route.js";
 import automationRoute from "./routes/automation.route.js";
 import customFieldRoute from "./routes/customField.route.js";
@@ -151,6 +152,8 @@ app.use("/api/v1/automations", automationRoute);
 app.use("/api/v1/customfields", customFieldRoute);
 // Demo copies only (DEMO_MODE=true): admin can refill the sample data
 if (process.env.DEMO_MODE === "true") app.use("/api/v1/demo", demoRoute);
+// Salon copies only (SALON_MODE=true): bookings, services, staff, customers, billing
+if (process.env.SALON_MODE === "true") app.use("/api/v1/salon", salonRoute);
 /* ================= GLOBAL ERROR HANDLER ================= */
 app.use((err, req, res, next) => {
   console.error(err.stack);
