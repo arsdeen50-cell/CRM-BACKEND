@@ -58,7 +58,6 @@ export const salonLoginCheck = async (req, user) => {
     const hasApproved = await LoginDevice.exists({ user: user._id, status: "approved" });
     const autoApprove = owner || !hasApproved;
     device = await LoginDevice.create({ user: user._id, userName: user.fullname, deviceId, label, status: autoApprove ? "approved" : "pending", ...(autoApprove && { decidedBy: owner ? "Owner login" : "First device", decidedAt: new Date() }) });
-    if (hasApproved) flags.push("new-device");
     if (!autoApprove) {
       notify(await ownerIds(), { kind: "warning", title: `${user.fullname} wants to sign in on a new device`, body: `${label}. Approve it only if this is their own phone.`, link: "/salon/security" });
     }
@@ -72,6 +71,8 @@ export const salonLoginCheck = async (req, user) => {
     return { status: 403, code: "DEVICE_PENDING", message: "This device needs the salon owner's approval first. Ask them to approve it, then sign in again." };
   }
 
+  // First successful sign-in on this device, for someone who has signed in elsewhere before
+  if (!(await LoginEvent.exists({ user: user._id, deviceId, result: "ok" })) && (await LoginEvent.exists({ user: user._id, result: "ok" }))) flags.push("new-device");
   const since = new Date(Date.now() - TWO_DEVICE_MIN * 60000);
   if (await LoginEvent.exists({ user: user._id, result: "ok", at: { $gte: since }, deviceId: { $ne: deviceId } })) flags.push("two-devices");
   if (await outsideHours()) flags.push("after-hours");
