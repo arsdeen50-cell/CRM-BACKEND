@@ -116,7 +116,7 @@ const loadMonth = async (clientId, month) => {
   if (!monthOk(month)) throw bad("Pick a month");
   const client = await ActiveClient.findById(clientId).lean();
   if (!client) throw bad("Client not found", 404);
-  const saved = await ContentCount.findOne({ activeClient: client._id, month });
+  const saved = await ContentCount.findOne({ activeClient: client._id, month }).lean();
   return { client, saved };
 };
 const store = (client, month, rows, req) =>
