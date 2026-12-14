@@ -23,6 +23,11 @@ const settingsSchema = new Schema(
     taxPercent: { type: Number, default: 0 },
     billPrefix: { type: String, default: "BILL-" },
     billFooter: { type: String, default: "Thank you for visiting!" },
+    // Attendance: where the salon is (punches further than geoRadius metres are flagged) and the late grace
+    geoLat: { type: Number },
+    geoLng: { type: Number },
+    geoRadius: { type: Number, default: 100 },
+    graceMinutes: { type: Number, default: 15 },
   },
   { timestamps: true },
 );

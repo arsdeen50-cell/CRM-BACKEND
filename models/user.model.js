@@ -59,6 +59,9 @@ const userSchema = new mongoose.Schema(
     // Set when someone else knows the password (HR typed or generated it): the person must pick their own
     // before they can use the CRM. Cleared when they change it.
     mustChangePassword: { type: Boolean, default: false },
+    // Salon copies: the one live session for admins/staff, and the device it's on (see utils/salonGuard.js)
+    sessionId: { type: String, default: "" },
+    sessionDevice: { type: String, default: "" },
     // One-time "set your password" link (sent instead of emailing a password); only a hash is stored
     setPasswordTokenHash: String,
     setPasswordExpiry: Date,

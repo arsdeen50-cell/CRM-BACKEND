@@ -9,8 +9,8 @@ export const clearActiveCache = (userId) => (userId ? activeCache.delete(String(
 const accountState = async (userId) => {
   const hit = activeCache.get(String(userId));
   if (hit && hit.expires > Date.now()) return hit;
-  const u = await User.findById(userId).select("isActive mustChangePassword").lean();
-  const state = { active: !!u && u.isActive !== false, mustChangePassword: !!u?.mustChangePassword, expires: Date.now() + ACTIVE_MS };
+  const u = await User.findById(userId).select("isActive mustChangePassword role sessionId").lean();
+  const state = { active: !!u && u.isActive !== false, mustChangePassword: !!u?.mustChangePassword, role: u?.role, sessionId: u?.sessionId || "", expires: Date.now() + ACTIVE_MS };
   activeCache.set(String(userId), state);
   return state;
 };
@@ -52,6 +52,10 @@ const isAuthenticated = async (req, res, next) => {
     const state = await accountState(decoded.userId);
     if (!state.active) {
       return res.status(401).json({ success: false, message: "This account has been deactivated. Please contact HR." });
+    }
+    // Salon copies: admins and staff have one live session; signing in elsewhere ends this one
+    if (process.env.SALON_MODE === "true" && state.role !== "admin" && (!decoded.sid || decoded.sid !== state.sessionId)) {
+      return res.status(401).json({ success: false, code: "SESSION_REPLACED", message: "You were signed out because your login was used on another device." });
     }
     if (state.mustChangePassword && !ALLOWED_BEFORE_CHANGE.includes(req.originalUrl.split("?")[0])) {
       return res.status(403).json({ success: false, code: "MUST_CHANGE_PASSWORD", message: "Please choose a new password to continue." });

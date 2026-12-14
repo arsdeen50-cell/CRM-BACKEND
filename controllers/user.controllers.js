@@ -13,6 +13,7 @@ import { createWithEmpId } from "../utils/empId.js";
 import { issueSetPasswordLink, userForSetPasswordToken, passwordOk, PASSWORD_RULE } from "../utils/passwordLink.js";
 import { setPasswordTemplate } from "../emailTemplates/setPasswordTemplate.js";
 import { clearActiveCache } from "../middlewares/isAuthentications.js";
+import { salonMode, salonLoginCheck, recordFailedLogin } from "../utils/salonGuard.js";
 
 // controllers/user.controllers.js - Update register function
 
@@ -91,6 +92,7 @@ export const login = async (req, res) => {
     const isPasswordMatch = await bcrypt.compare(password, user.password);
 
     if (!isPasswordMatch) {
+      recordFailedLogin(req, user);
       return res.status(400).json({
         message: "Incorrect email/username or password.",
         success: false,
@@ -105,7 +107,14 @@ export const login = async (req, res) => {
     //   });
     // }
 
-    const tokenData = { userId: user._id, role: user.role };
+    // Salon copies: device approval, one session for admins/staff, login log
+    let sid;
+    if (salonMode()) {
+      const guard = await salonLoginCheck(req, user);
+      if (guard.status) return res.status(guard.status).json({ success: false, code: guard.code, message: guard.message });
+      sid = guard.sid;
+    }
+    const tokenData = { userId: user._id, role: user.role, ...(sid && { sid }) };
 
     const token = jwt.sign(tokenData, process.env.SECRET_KEY);
 
