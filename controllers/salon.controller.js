@@ -73,7 +73,7 @@ export const me = async (req, res) => {
   }
 };
 
-const SETTINGS_FIELDS = ["salonName", "address", "phone", "gstin", "openTime", "closeTime", "slotMinutes", "taxPercent", "billPrefix", "billFooter", "geoLat", "geoLng", "geoRadius", "graceMinutes"];
+const SETTINGS_FIELDS = ["salonName", "address", "phone", "gstin", "openTime", "closeTime", "slotMinutes", "taxPercent", "billPrefix", "billFooter", "geoLat", "geoLng", "geoRadius", "graceMinutes", "upiId", "upiName"];
 export const updateSettings = async (req, res) => {
   try {
     const body = pick(req.body || {}, SETTINGS_FIELDS);
@@ -87,6 +87,11 @@ export const updateSettings = async (req, res) => {
     }
     if (body.geoRadius !== undefined) body.geoRadius = Math.min(Math.max(Math.round(num(body.geoRadius, 100)), 30), 2000);
     if (body.graceMinutes !== undefined) body.graceMinutes = Math.min(Math.max(Math.round(num(body.graceMinutes, 15)), 0), 120);
+    if (body.upiId !== undefined) {
+      body.upiId = String(body.upiId || "").trim().toLowerCase();
+      if (body.upiId && !/^[a-z0-9._-]{2,256}@[a-z][a-z0-9]{1,63}$/.test(body.upiId)) throw bad("That UPI ID doesn't look right. It should look like name@bank");
+    }
+    if (body.upiName !== undefined) body.upiName = String(body.upiName || "").trim().slice(0, 50);
     if (body.slotMinutes !== undefined) body.slotMinutes = [5, 10, 15, 20, 30, 60].includes(num(body.slotMinutes)) ? num(body.slotMinutes) : 15;
     const settings = await SalonSettings.findOneAndUpdate({ key: "main" }, { $set: body }, { new: true, upsert: true, runValidators: true }).lean();
     res.json({ success: true, settings });
@@ -524,7 +529,7 @@ const nextBillNo = async (prefix) => {
 const payStatus = (bill) => (bill.status === "Void" ? "Void" : bill.paid >= bill.total - 0.005 ? "Paid" : bill.paid > 0 ? "Partially paid" : "Unpaid");
 const cleanPayments = (list = []) =>
   (Array.isArray(list) ? list : [])
-    .map((p) => ({ method: PAYMENT_METHODS.includes(p?.method) ? p.method : "Cash", amount: round2(p?.amount) }))
+    .map((p) => ({ method: PAYMENT_METHODS.includes(p?.method) ? p.method : "Cash", amount: round2(p?.amount), ref: String(p?.ref || "").replace(/[^A-Za-z0-9 -]/g, "").trim().slice(0, 40) }))
     .filter((p) => p.amount > 0);
 
 export const listBills = async (req, res) => {
@@ -626,6 +631,7 @@ export const addPayment = async (req, res) => {
     if (bill.status === "Void") throw bad("This bill is void");
     const [p] = cleanPayments([req.body]);
     if (!p) throw bad("Enter the amount received");
+    p.by = req.currentUser?.fullname || "";
     const due = round2(bill.total - bill.paid);
     if (p.amount > due + 0.005) throw bad(`Only ${due} is due on this bill`);
     bill.payments.push(p);

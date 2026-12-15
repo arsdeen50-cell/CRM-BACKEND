@@ -28,6 +28,9 @@ const settingsSchema = new Schema(
     geoLng: { type: Number },
     geoRadius: { type: Number, default: 100 },
     graceMinutes: { type: Number, default: 15 },
+    // UPI: each bill shows a QR for its balance (upi://pay link), paid to this ID. Staff mark it paid once the money arrives.
+    upiId: { type: String, default: "" },
+    upiName: { type: String, default: "" }, // payee name shown in the customer's UPI app; blank = salon name
   },
   { timestamps: true },
 );
@@ -111,7 +114,16 @@ const billItemSchema = new Schema(
   { service: ref("SalonService"), name: String, staff: ref("SalonStaff"), staffName: String, price: Number, qty: { type: Number, default: 1 } },
   { _id: false },
 );
-const paymentSchema = new Schema({ method: { type: String, enum: PAYMENT_METHODS, default: "Cash" }, amount: Number, at: { type: Date, default: Date.now } }, { _id: false });
+const paymentSchema = new Schema(
+  {
+    method: { type: String, enum: PAYMENT_METHODS, default: "Cash" },
+    amount: Number,
+    at: { type: Date, default: Date.now },
+    ref: { type: String, default: "" }, // optional UPI / card reference, to match against the bank statement
+    by: { type: String, default: "" }, // who recorded it
+  },
+  { _id: false },
+);
 
 const billSchema = new Schema(
   {
