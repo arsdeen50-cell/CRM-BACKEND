@@ -2,6 +2,7 @@ import express from "express";
 import isAuthenticated from "../middlewares/isAuthentications.js";
 import { loadCurrentUser } from "../utils/access.js";
 import * as c from "../controllers/salon.controller.js";
+import * as sec from "../controllers/salonSecurity.controller.js";
 
 /* Salon module, mounted only when SALON_MODE=true. See controllers/salon.controller.js for who can do what. */
 const router = express.Router();
@@ -47,5 +48,15 @@ router.post("/bills/:id/payment", managers, c.addPayment);
 router.post("/bills/:id/void", superOnly, c.voidBill);
 
 router.get("/reports", superOnly, c.reports);
+
+// Selfie attendance: everyone punches; salon admins see the day; owners get flagged punches
+router.get("/attendance/me", sec.myAttendance);
+router.post("/attendance/punch", sec.selfieUpload, sec.punch);
+router.get("/attendance", managers, sec.dayAttendance);
+router.get("/attendance/:id/photo/:which", sec.attendancePhoto);
+
+// Owner's Security page: device approvals and login history
+router.get("/security", superOnly, sec.securityOverview);
+router.post("/security/devices/:id/:action", superOnly, sec.deviceAction);
 
 export default router;

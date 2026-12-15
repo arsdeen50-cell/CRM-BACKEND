@@ -73,12 +73,20 @@ export const me = async (req, res) => {
   }
 };
 
-const SETTINGS_FIELDS = ["salonName", "address", "phone", "gstin", "openTime", "closeTime", "slotMinutes", "taxPercent", "billPrefix", "billFooter"];
+const SETTINGS_FIELDS = ["salonName", "address", "phone", "gstin", "openTime", "closeTime", "slotMinutes", "taxPercent", "billPrefix", "billFooter", "geoLat", "geoLng", "geoRadius", "graceMinutes"];
 export const updateSettings = async (req, res) => {
   try {
     const body = pick(req.body || {}, SETTINGS_FIELDS);
     for (const k of ["openTime", "closeTime"]) if (body[k] !== undefined && !/^\d{2}:\d{2}$/.test(body[k])) throw bad("Times must look like 10:00");
     if (body.taxPercent !== undefined) body.taxPercent = Math.min(Math.max(num(body.taxPercent), 0), 50);
+    for (const [k, lim] of [["geoLat", 90], ["geoLng", 180]]) {
+      if (body[k] === undefined) continue;
+      if (body[k] === null || body[k] === "") body[k] = null;
+      else if (!Number.isFinite(Number(body[k])) || Math.abs(Number(body[k])) > lim) throw bad("That location doesn't look right");
+      else body[k] = Number(body[k]);
+    }
+    if (body.geoRadius !== undefined) body.geoRadius = Math.min(Math.max(Math.round(num(body.geoRadius, 100)), 30), 2000);
+    if (body.graceMinutes !== undefined) body.graceMinutes = Math.min(Math.max(Math.round(num(body.graceMinutes, 15)), 0), 120);
     if (body.slotMinutes !== undefined) body.slotMinutes = [5, 10, 15, 20, 30, 60].includes(num(body.slotMinutes)) ? num(body.slotMinutes) : 15;
     const settings = await SalonSettings.findOneAndUpdate({ key: "main" }, { $set: body }, { new: true, upsert: true, runValidators: true }).lean();
     res.json({ success: true, settings });
