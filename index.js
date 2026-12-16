@@ -39,6 +39,7 @@ import notificationRoute from "./routes/notification.route.js";
 import automationRoute from "./routes/automation.route.js";
 import customFieldRoute from "./routes/customField.route.js";
 import activeClientRoute from "./routes/activeClient.route.js";
+import saasClientRoute from "./routes/saasClient.route.js";
 import { startDailyReminders } from "./utils/notify.js";
 import { backfillLeaveDays } from "./controllers/hr.controller.js";
 import { scrubSignupPasswords } from "./controllers/goOnBoarding.controller.js";
@@ -151,6 +152,8 @@ app.use("/api/v1/notifications", notificationRoute);
 app.use("/api/v1/automations", automationRoute);
 app.use("/api/v1/customfields", customFieldRoute);
 app.use("/api/v1/active-clients", activeClientRoute);
+// Clients & Billing (Arsdeen CRM subscriptions): only where SAAS_BILLING=true
+app.use("/api/v1/saas-clients", saasClientRoute);
 // Demo copies only (DEMO_MODE=true): admin can refill the sample data
 if (process.env.DEMO_MODE === "true") app.use("/api/v1/demo", demoRoute);
 /* ================= GLOBAL ERROR HANDLER ================= */
