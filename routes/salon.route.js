@@ -7,11 +7,11 @@ import * as sec from "../controllers/salonSecurity.controller.js";
 /* Salon module, mounted only when SALON_MODE=true. See controllers/salon.controller.js for who can do what. */
 const router = express.Router();
 router.use(isAuthenticated, loadCurrentUser);
-const { superOnly, managers } = c;
+const { superOnly, managers, superOr } = c;
 
 router.get("/me", c.me);
 router.get("/today", c.today);
-router.put("/settings", superOnly, c.updateSettings);
+router.put("/settings", superOr("settings"), c.updateSettings);
 
 router.get("/services", c.listServices);
 router.post("/services", superOnly, c.saveService);
