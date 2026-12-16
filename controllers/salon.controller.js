@@ -11,6 +11,7 @@ import { escapeRegex } from "../utils/access.js";
 import { logAudit } from "../utils/audit.js";
 import { TZ_OFFSET_MIN } from "../utils/config.js";
 import { clearActiveCache } from "../middlewares/isAuthentications.js";
+import { notify } from "../utils/notify.js";
 
 /* Salon module. Three levels:
      super - role "admin": everything, including revenue, reports, deleting, settings, prices, admins and staff pay
@@ -24,6 +25,18 @@ export const superOnly = (req, res, next) =>
   isSuper(req) ? next() : res.status(403).json({ success: false, message: "Only the Super Admin can do this." });
 export const managers = (req, res, next) =>
   isManagerOrSuper(req) ? next() : res.status(403).json({ success: false, message: "Only salon admins can do this." });
+
+/* Extra rights a Super Admin can give an Admin, one by one (Salon settings > Admins). */
+export const SALON_PERMS = ["settings"];
+const permsOf = async (req) => (levelOf(req) === "admin" ? (await User.findById(req.id).select("salonPerms").lean())?.salonPerms || [] : []);
+export const superOr = (perm) => async (req, res, next) => {
+  try {
+    if (isSuper(req) || (await permsOf(req)).includes(perm)) return next();
+    res.status(403).json({ success: false, message: "Only the Super Admin can do this." });
+  } catch (err) {
+    fail(res, err);
+  }
+};
 
 const fail = (res, err, fallback = "Something went wrong") => {
   if (err?.status) return res.status(err.status).json({ success: false, message: err.message });
@@ -66,8 +79,8 @@ const stripPay = (s) => {
 
 export const me = async (req, res) => {
   try {
-    const [settings, staff] = await Promise.all([getSettings(), myStaff(req)]);
-    res.json({ success: true, level: levelOf(req), staff: staff ? stripPay(staff) : null, settings, options: { STAFF_ROLES, SERVICE_CATEGORIES, APPT_STATUSES, PAYMENT_METHODS } });
+    const [settings, staff, perms] = await Promise.all([getSettings(), myStaff(req), permsOf(req)]);
+    res.json({ success: true, level: levelOf(req), perms, staff: staff ? stripPay(staff) : null, settings, options: { STAFF_ROLES, SERVICE_CATEGORIES, APPT_STATUSES, PAYMENT_METHODS } });
   } catch (err) {
     fail(res, err);
   }
@@ -93,7 +106,13 @@ export const updateSettings = async (req, res) => {
     }
     if (body.upiName !== undefined) body.upiName = String(body.upiName || "").trim().slice(0, 50);
     if (body.slotMinutes !== undefined) body.slotMinutes = [5, 10, 15, 20, 30, 60].includes(num(body.slotMinutes)) ? num(body.slotMinutes) : 15;
+    const before = await SalonSettings.findOne({ key: "main" }).select("upiId").lean();
     const settings = await SalonSettings.findOneAndUpdate({ key: "main" }, { $set: body }, { new: true, upsert: true, runValidators: true }).lean();
+    // The UPI ID decides where customers' money goes: tell the owners whenever an Admin changes it
+    if (!isSuper(req) && body.upiId !== undefined && (before?.upiId || "") !== settings.upiId) {
+      const [me, owners] = await Promise.all([User.findById(req.id).select("fullname").lean(), User.find({ role: "admin", isActive: { $ne: false } }).select("_id").lean()]);
+      notify(owners.map((o) => o._id), { kind: "warning", title: `${me?.fullname || "An Admin"} changed the salon's UPI ID`, body: `From ${before?.upiId || "(none)"} to ${settings.upiId || "(none)"}. Bills' QR codes now pay this ID.`, link: "/salon/settings" });
+    }
     res.json({ success: true, settings });
   } catch (err) {
     fail(res, err);
@@ -277,7 +296,7 @@ export const staffLoginAction = async (req, res) => {
 
 export const listAdmins = async (req, res) => {
   try {
-    const admins = await User.find({ role: { $in: ["admin", "manager"] } }).select("fullname email username role isActive phoneNumber createdAt").sort({ role: 1, fullname: 1 }).lean();
+    const admins = await User.find({ role: { $in: ["admin", "manager"] } }).select("fullname email username role isActive phoneNumber createdAt salonPerms").sort({ role: 1, fullname: 1 }).lean();
     res.json({ success: true, admins: admins.map((a) => ({ ...a, email: /@username\.invalid$/.test(a.email) ? "" : a.email, level: a.role === "admin" ? "Super Admin" : "Admin", isMe: String(a._id) === String(req.id) })) });
   } catch (err) {
     fail(res, err);
@@ -302,6 +321,14 @@ export const adminAction = async (req, res) => {
     if (req.params.action === "reset") {
       const out = await resetPasswordFor(user._id);
       return res.json({ success: true, ...out, temporaryPassword: out.password });
+    }
+    const perm = /^(allow|deny)-(\w+)$/.exec(req.params.action);
+    if (perm) {
+      if (!SALON_PERMS.includes(perm[2])) throw bad("Unknown permission");
+      user.salonPerms = perm[1] === "allow" ? [...new Set([...(user.salonPerms || []), perm[2]])] : (user.salonPerms || []).filter((p) => p !== perm[2]);
+      await user.save();
+      logAudit(req, { entityType: "User", entityId: user._id, entityLabel: user.fullname, action: "update", summary: `${perm[1] === "allow" ? "Allowed" : "Removed"} ${perm[2]} access` });
+      return res.json({ success: true, salonPerms: user.salonPerms });
     }
     if (!["disable", "enable"].includes(req.params.action)) throw bad("Unknown action");
     user.isActive = req.params.action === "enable";
